@@ -2,19 +2,26 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from dotenv import dotenv_values
 
 from phish_triage.checks import check_authentication, run_checks
 from phish_triage.parser import find_emails, read_email
 from phish_triage.report import Result, summary, terminal, to_json, to_markdown
 from phish_triage.scoring import judge
+from phish_triage.virustotal import VirusTotal
 
-app = typer.Typer(add_completion=False, no_args_is_help=True)
+# Errors must never print variables: one of them holds the API key.
+app = typer.Typer(
+    add_completion=False, no_args_is_help=True, pretty_exceptions_show_locals=False
+)
+CACHE = Path(".cache/virustotal.json")
 
 
 @app.callback()
@@ -25,13 +32,26 @@ def main() -> None:
         sys.stdout.reconfigure(errors="backslashreplace")
 
 
-def triage(path: Path, trusted_server: str = "") -> Result:
+def setting(name: str) -> str:
+    """From the environment or, if missing, from the .env file in the current folder."""
+    return (os.environ.get(name) or dotenv_values(".env").get(name) or "").strip()
+
+
+def triage(path: Path, trusted_server: str = "", virustotal: VirusTotal | None = None) -> Result:
     email = read_email(path)
     if email.error:
         return Result(email, None)
     findings = run_checks(email)
     auth_findings, auth_missing = check_authentication(email, trusted_server)
-    not_checked = ["VirusTotal: not available yet", "AI: not available yet"]
+    not_checked = []
+    if virustotal:
+        vt_findings, vt_missing, vt_notes = virustotal.check(email)
+        findings += vt_findings
+        not_checked += [f"VirusTotal: {item}" for item in vt_missing]
+        email.warnings += [f"VirusTotal: {item}" for item in vt_notes]
+    else:
+        not_checked.append("VirusTotal: off (turn it on with --virustotal)")
+    not_checked.append("AI: not available yet")
     if auth_missing:
         not_checked.append(f"Authentication (SPF, DKIM, DMARC): {auth_missing}")
     not_checked += [f"Content: {item}" for item in email.unread]
@@ -45,6 +65,11 @@ def analyze(
         help="Name of the mail server that received the email, as written at the start of its "
              "Authentication-Results header. Without it, SPF, DKIM and DMARC are not used.",
     )] = "",
+    virustotal: Annotated[bool, typer.Option(
+        "--virustotal",
+        help="Look up the links in VirusTotal. This shows them to VirusTotal: links that seem "
+             "to carry personal data or tokens are never sent.",
+    )] = False,
     report: Annotated[Path | None, typer.Option(
         file_okay=False, help="Folder where a Markdown and a JSON report are written.",
     )] = None,
@@ -54,9 +79,13 @@ def analyze(
     if not files:
         typer.echo("No .eml files in that folder.", err=True)
         raise typer.Exit(2)
+    client = None
+    if virustotal:
+        client = VirusTotal(setting("VIRUSTOTAL_API_KEY"), CACHE,
+                            say=lambda text: typer.echo(text, err=True))
     results = []
     for file in files:
-        results.append(triage(file, trusted_server))
+        results.append(triage(file, trusted_server, client))
         typer.echo(terminal(results[-1]) + "\n")
     typer.echo(summary(results))
 

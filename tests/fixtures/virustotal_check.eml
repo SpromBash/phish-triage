@@ -1,0 +1,9 @@
+From: "Test" <test@example.com>
+To: Ana <ana@example.com>
+Subject: Harmless email to try VirusTotal
+Date: Thu, 24 Dec 2026 11:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+This one can be asked: https://example.com/
+This one carries an address, so it must not be sent: https://example.com/u?mail=ana@example.com

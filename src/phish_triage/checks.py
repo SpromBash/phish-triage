@@ -118,7 +118,9 @@ def _check_sender(email: Email, brands: Brands) -> Iterator[Finding]:
 
     shown = [d for d in _domains_in(email.from_name) if org_domain(d) != org_domain(sender)]
     words = re.findall(r"\w+", email.from_name.lower())
-    claimed = [b for b, own in brands.items() if b in words and org_domain(sender) not in own]
+    joined = "".join(words)  # finds "Agencia Tributaria" too
+    claimed = [b for b, own in brands.items()
+               if (b in words or (len(b) >= 8 and b in joined)) and org_domain(sender) not in own]
     if shown or claimed:
         name = safe_text(email.from_name)
         yield Finding("display_name", f'"{name}" writes from {defang(sender) or "no address"}')
@@ -144,7 +146,7 @@ def _check_links(links: list[Link], brands: Brands) -> Iterator[Finding]:
         for domain in dict.fromkeys(_domains_in(link.text) + _domains_in(user)):
             if org_domain(domain) != org_domain(host):
                 yield Finding("link_mismatch", f"shows {defang(domain)}, goes to {defang(host)}")
-        if _is_ip(host):
+        if is_ip(host):
             yield Finding("link_ip", shown)
         elif not host.isascii() or any(p.startswith("xn--") for p in host.split(".")):
             yield Finding("link_punycode", f"{defang(host)} reads as {defang(_unicode(host))}")
@@ -165,7 +167,7 @@ def split_host(url: str) -> tuple[str, str]:
     return user, host.lower().rstrip(".")
 
 
-def _is_ip(host: str) -> bool:
+def is_ip(host: str) -> bool:
     if host.startswith("["):
         return True
     try:
@@ -200,7 +202,7 @@ SIMILAR = str.maketrans("013457аеорсхуіѕ", "oleastaeopcxyis")
 def lookalike(host: str, brands: Brands) -> str:
     """The brand that a domain imitates, or an empty string."""
     own = org_domain(host)
-    if not host or _is_ip(host) or any(own in domains for domains in brands.values()):
+    if not host or is_ip(host) or any(own in domains for domains in brands.values()):
         return ""
     readable = _plain(_unicode(host))
     main = _plain(_unicode(own)).split(".")[0]

@@ -153,6 +153,24 @@ def test_domains_that_are_not_lookalikes(host: str) -> None:
     assert lookalike(host, BRANDS) == ""
 
 
+@pytest.mark.parametrize(("brand", "official", "fake"), [
+    ("Correos", "correos.es", "correos-envio.test"),
+    ("Agencia Tributaria", "sede.agenciatributaria.gob.es", "agenciatributaria-renta.test"),
+    ("DGT", "sede.dgt.gob.es", "dgt-multas.test"),
+    ("CaixaBank", "www.caixabank.es", "caixabank-clientes.test"),
+    ("BBVA", "www.bbva.es", "bbva.acceso.test"),
+    ("Santander", "www.bancosantander.es", "santander-seguro.test"),
+])
+def test_spanish_brands(brand: str, official: str, fake: str) -> None:
+    def seen(name: str, domain: str) -> list[str]:
+        email = Email(Path("x"), from_name=name, from_address=f"a@{domain}")
+        return [f.rule for f in run_checks(email)]
+
+    assert seen(f"{brand} informa", official) == []
+    assert seen(f"{brand} informa", fake) == ["display_name", "lookalike"]
+    assert seen(f"{brand} informa", "shop.test") == ["display_name"]
+
+
 def test_org_domain() -> None:
     assert org_domain("a.b.shop.co.uk") == "shop.co.uk"
     assert org_domain("a.b.shop.test") == "shop.test"
