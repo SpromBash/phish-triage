@@ -48,6 +48,7 @@ COMMON_TLDS = frozenset(
     "io it jp me mx net nl online org pe pl pt ru shop site store test uk us xyz".split()
 )
 SECOND_LEVEL = frozenset("ac co com edu gob gov net nom org".split())
+FILLER = re.compile(r"(?<![A-Za-z0-9])[A-Za-z0-9]{100,}")
 DOMAIN = re.compile(r"(?<![\w.\-/=])(?:[^\W_](?:[\w-]*[^\W_])?\.)+([^\W\d_]{2,})(?![\w-])")
 
 
@@ -55,6 +56,8 @@ def run_checks(email: Email, brands: Brands = BRANDS) -> list[Finding]:
     return [
         *_check_sender(email, brands),
         *_check_links(email.links, brands),
+        *_check_destinations(email),
+        *_check_text(email.text),
         *(finding for item in email.attachments for finding in _check_attachment(item)),
     ]
 
@@ -154,6 +157,24 @@ def _check_links(links: list[Link], brands: Brands) -> Iterator[Finding]:
             yield Finding("link_shortener", shown)
         if brand := lookalike(host, brands):
             yield Finding("lookalike", f"link {defang(host)} resembles {brand}")
+
+
+def _check_destinations(email: Email) -> Iterator[Finding]:
+    """Weak sign: newsletters sent through another company do this too."""
+    sender = org_domain(_domain_of(email.from_address))
+    # An IP address has its own rule.
+    hosts = {h for link in email.links if (h := split_host(link.url)[1]) and not is_ip(h)}
+    others = sorted({org_domain(h) for h in hosts})
+    if sender and others and sender not in others:
+        yield Finding("links_elsewhere",
+                      f"sender {defang(sender)}, links to {defang(', '.join(others[:3]))}")
+
+
+def _check_text(text: str) -> Iterator[Finding]:
+    for m in FILLER.finditer(URL_IN_TEXT.sub(" ", text)):  # long links are normal
+        if all(re.search(kind, m[0]) for kind in ("[a-z]", "[A-Z]", "[0-9]")):
+            yield Finding("filler_text", f'{len(m[0])} letters without spaces: "{m[0][:20]}..."')
+            return
 
 
 def split_host(url: str) -> tuple[str, str]:

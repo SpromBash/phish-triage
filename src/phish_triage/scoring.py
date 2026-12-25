@@ -19,6 +19,8 @@ RULES: dict[str, tuple[int, str]] = {
     "lookalike": (25, "Domain resembles a known brand"),
     "link_ip": (20, "Link goes to an IP address"),
     "link_punycode": (15, "Domain uses special characters (punycode)"),
+    "links_elsewhere": (15, "No link goes to the sender's own domain"),
+    "filler_text": (20, "Long random text, often used to confuse filters"),
     "link_shortener": (10, "Link shortener hides the destination"),
     "attachment_dangerous": (30, "Dangerous attachment type"),
     "attachment_double": (40, "Attachment with a double extension"),
@@ -38,6 +40,7 @@ VIRUSTOTAL_HIGH = 3  # engines
 # Each group describes the same problem: only the first one that appears counts.
 EXCLUSIVE = (
     ("attachment_double", "attachment_dangerous"),
+    ("link_mismatch", "links_elsewhere"),
     ("virustotal_high", "virustotal_low", "virustotal_domain_high", "virustotal_domain_low"),
 )
 

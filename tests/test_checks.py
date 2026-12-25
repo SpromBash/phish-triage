@@ -23,7 +23,8 @@ def rules(**fields: object) -> list[str]:
 
 
 def link_rules(url: str, text: str = "") -> list[str]:
-    return rules(links=[Link(url, text)])
+    found = rules(links=[Link(url, text)])
+    return [r for r in found if r != "links_elsewhere"]  # it looks at all links together
 
 
 def attachment_rules(name: str, kind: str = "application/octet-stream") -> list[str]:
@@ -204,3 +205,25 @@ def test_hostile_text_does_not_hang(junk: str) -> None:
     start = time.perf_counter()
     rules(from_name=text, links=[Link(f"https://{text}/", text)])
     assert time.perf_counter() - start < 10
+
+
+@pytest.mark.parametrize(("links", "found"), [
+    (["https://other.test/"], True),
+    (["https://other.test/", "https://mail.shop.test/"], False),
+    (["http://203.0.113.5/"], False),  # an IP address has its own rule
+    ([], False),
+])
+def test_links_that_never_go_to_the_sender(links: list[str], found: bool) -> None:
+    email = Email(Path("x"), from_address="a@shop.test", links=[Link(u) for u in links])
+    assert ("links_elsewhere" in {f.rule for f in run_checks(email)}) is found
+
+
+@pytest.mark.parametrize(("text", "found"), [
+    ("Hello " + "aB3" * 40, True),
+    ("Hello " + "a" * 500, False),
+    ("aB3" * 20, False),
+    ("https://shop.test/" + "aB3" * 100, False),
+])
+def test_random_filler_text(text: str, found: bool) -> None:
+    rules = {f.rule for f in run_checks(Email(Path("x"), text=text))}
+    assert ("filler_text" in rules) is found
