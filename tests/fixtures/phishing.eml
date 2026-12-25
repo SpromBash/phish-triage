@@ -1,0 +1,21 @@
+Return-Path: <bounce@mailer.test>
+Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=mailer.test; dmarc=fail header.from=bank.test
+From: "Example Bank" <security@bank.test>
+Reply-To: help@other.test
+To: Ana <ana@example.com>
+Subject: =?utf-8?q?Tu_cuenta_est=C3=A1_bloqueada?=
+Date: Thu, 24 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="B"
+
+--B
+Content-Type: text/html; charset=utf-8
+
+<p>Verifica tu cuenta en <a href="http://192.0.2.7/login">https://www.bank.test</a>.</p>
+--B
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="factura.pdf.exe"
+Content-Transfer-Encoding: base64
+
+aGVsbG8=
+--B--
