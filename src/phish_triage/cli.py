@@ -68,7 +68,7 @@ def analyze(
     virustotal: Annotated[bool, typer.Option(
         "--virustotal",
         help="Look up the links in VirusTotal. This shows them to VirusTotal: links that seem "
-             "to carry personal data or tokens are never sent.",
+             "to carry personal data or tokens are not sent, only their domain.",
     )] = False,
     report: Annotated[Path | None, typer.Option(
         file_okay=False, help="Folder where a Markdown and a JSON report are written.",

@@ -24,12 +24,15 @@ RULES: dict[str, tuple[int, str]] = {
     "attachment_double": (40, "Attachment with a double extension"),
     "virustotal_low": (15, "VirusTotal: 1 or 2 engines call a link malicious"),
     "virustotal_high": (40, "VirusTotal: 3 or more engines call a link malicious"),
+    # Weaker than any link detection: a good domain can host one bad page.
+    "virustotal_domain_low": (5, "VirusTotal: 1 or 2 engines call a domain malicious"),
+    "virustotal_domain_high": (10, "VirusTotal: 3 or more engines call a domain malicious"),
 }
 VIRUSTOTAL_HIGH = 3  # engines
-# Each pair describes the same problem: only the first one counts when both appear.
+# Each group describes the same problem: only the first one that appears counts.
 EXCLUSIVE = (
     ("attachment_double", "attachment_dangerous"),
-    ("virustotal_high", "virustotal_low"),
+    ("virustotal_high", "virustotal_low", "virustotal_domain_high", "virustotal_domain_low"),
 )
 
 SUSPICIOUS = 30
@@ -66,9 +69,10 @@ def judge(findings: Iterable[Finding], not_checked: Iterable[str] = ()) -> Verdi
     evidence: dict[str, list[str]] = {}
     for finding in findings:
         evidence.setdefault(finding.rule, []).append(finding.evidence)
-    for strong, weak in EXCLUSIVE:
-        if strong in evidence and weak in evidence:
-            evidence[strong] += evidence.pop(weak)
+    for group in EXCLUSIVE:
+        strongest, *others = [rule for rule in group if rule in evidence] or [""]
+        for rule in others:
+            evidence[strongest] += evidence.pop(rule)
 
     reasons = [Reason(rule, *RULES[rule], tuple(dict.fromkeys(seen)))
                for rule, seen in evidence.items()]

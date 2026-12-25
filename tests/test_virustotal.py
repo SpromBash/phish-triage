@@ -12,10 +12,11 @@ from typer.testing import CliRunner
 from phish_triage import cli
 from phish_triage.parser import Email, Link
 from phish_triage.report import Result, terminal, to_json
-from phish_triage.scoring import judge
+from phish_triage.scoring import RULES, judge
 from phish_triage.virustotal import VirusTotal, private_reason
 
 KEY = "fake-key-for-tests"
+API = "https://www.virustotal.com/api/v3/"
 DAY = 1_790_000_000 // 86400 * 86400
 
 
@@ -169,7 +170,7 @@ def test_limit_per_email(tmp_path: Path) -> None:
     fake = Fake(tmp_path)
     _, missing, _ = fake.check(*urls(12))
     assert len(fake.requests) == 10
-    assert missing == ["2 link(s) over the limit of 10 per email"]
+    assert missing == ["2 link(s) over the limit of 10 questions per email"]
 
 
 def test_cache_saves_questions_and_does_not_store_links_or_the_key(tmp_path: Path) -> None:
@@ -212,8 +213,8 @@ def test_links_that_are_never_sent(tmp_path: Path, url: str) -> None:
     email = Email(Path("x"), links=[Link(url)],
                   to="Ana <ana@corp.example>, garcia-lopez@corp.example")
     _, missing, _ = fake.vt.check(email)
-    assert fake.requests == []
     assert missing[0].startswith("1 link(s) not sent")
+    assert all(str(r.url) == f"{API}domains/evil.example" for r in fake.requests)
 
 
 @pytest.mark.parametrize("url", [
@@ -222,6 +223,77 @@ def test_links_that_are_never_sent(tmp_path: Path, url: str) -> None:
 ])
 def test_ordinary_links_can_be_sent(url: str) -> None:
     assert private_reason(url, "ana@corp.example") == ""
+
+
+# --- only the domain
+
+TOKEN = "https://login.evil.example/reset?token=abc"
+
+
+def test_private_links_ask_only_about_their_domain(tmp_path: Path) -> None:
+    fake = Fake(tmp_path, lambda r: report(5))
+    findings, missing, _ = fake.check(TOKEN, "https://login.evil.example/other?id=2")
+    [request] = fake.requests  # one question for both links
+    assert request.method == "GET"
+    assert str(request.url) == f"{API}domains/login.evil.example"
+    assert missing == ["2 link(s) not sent, only their domain is asked about: "
+                       "may carry personal data or a token"]
+    assert findings[0].evidence.startswith("domain only, the link was not checked: 5 of 75")
+    assert "token" not in findings[0].evidence
+
+
+@pytest.mark.parametrize(("malicious", "score"), [(0, 0), (1, 5), (2, 5), (3, 10), (50, 10)])
+def test_domain_points(tmp_path: Path, malicious: int, score: int) -> None:
+    findings, _, _ = Fake(tmp_path, lambda r: report(malicious)).check(TOKEN)
+    assert judge(findings).score == score
+
+
+def test_a_domain_always_weighs_less_than_a_link() -> None:
+    assert RULES["virustotal_domain_high"][0] < RULES["virustotal_low"][0]
+
+
+def test_link_and_domain_detections_do_not_add_up(tmp_path: Path) -> None:
+    findings, _, _ = Fake(tmp_path, lambda r: report(9)).check("https://a.example/", TOKEN)
+    verdict = judge(findings)
+    assert verdict.score == 40
+    assert len(verdict.reasons[0].evidence) == 2
+
+
+@pytest.mark.parametrize("url", [
+    "https://a8f3kq9zlm2.evil.example/?x=1", "https://ana.evil.example/?x=1",
+    "https://garcia-lopez.example/?x=1", "https://600123456.evil.example/?x=1",
+    "https://123e4567-e89b-12d3-a456-426614174000.evil.example/",
+    "http://8.8.8.8/?x=1", "http://intranet/?x=1", "http://printer.local/?x=1",
+    "https://españa.example/?x=1", "https://evil.example%2F..%2Furls/?x=1",
+])
+def test_domains_that_are_never_sent(tmp_path: Path, url: str) -> None:
+    fake = Fake(tmp_path)
+    email = Email(Path("x"), links=[Link(url)], to="ana@corp.example, garcia-lopez@corp.example")
+    _, missing, _ = fake.vt.check(email)
+    assert fake.requests == []
+    assert missing[0].startswith("1 link(s) not sent, nor their domain")
+
+
+def test_domain_without_report_or_detections(tmp_path: Path) -> None:
+    unknown = Fake(tmp_path / "a", lambda r: httpx.Response(404)).check(TOKEN)
+    assert unknown[1][1] == ("1 link(s) whose domain is unknown to VirusTotal, "
+                             "which does not mean clean")
+    clean = Fake(tmp_path / "b").check(TOKEN)
+    assert len(clean[1]) == 1  # the link itself is still not checked
+    assert "domain only, their links were not checked" in clean[2][0]
+
+
+def test_domains_share_quota_limit_and_cache(tmp_path: Path) -> None:
+    fake = Fake(tmp_path)
+    links = [*urls(6), *(f"https://d{n}.example/?x=1" for n in range(6))]
+    _, missing, _ = fake.check(*links)
+    assert len(fake.requests) == 10
+    assert len(fake.waits) == 2
+    assert "2 link(s) whose domain is over the limit of 10 questions per email" in missing
+    fake.vt = fake.new_run()
+    fake.check(*links)
+    assert len(fake.requests) == 10
+    assert "d1.example" not in fake.cache.read_text()
 
 
 # --- command line
@@ -256,7 +328,7 @@ def test_the_key_is_read_from_env_file_and_never_shown(
     result = CliRunner().invoke(
         cli.app, ["analyze", str(fixture), "--virustotal", "--report", "out"])
     assert result.exit_code == 0
-    assert [r.headers["x-apikey"] for r in seen] == [KEY]
+    assert [r.headers["x-apikey"] for r in seen] == [KEY, KEY]  # one link and one domain
     everything = result.output + "".join(
         p.read_text(encoding="utf-8") for p in (tmp_path / "out").iterdir())
     assert KEY not in everything

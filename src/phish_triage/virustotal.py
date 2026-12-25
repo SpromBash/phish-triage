@@ -1,8 +1,9 @@
-"""Ask VirusTotal what it already knows about a link.
+"""Ask VirusTotal what it already knows about a link, or only about its domain.
 
-It only reads existing reports (GET /urls/{id}). Nothing is ever submitted for analysis,
-because submissions are shared with third parties. The question itself also reveals the
-link, so links that seem to carry personal data are not sent.
+It only reads existing reports (GET /urls/{id} and GET /domains/{domain}). Nothing is ever
+submitted for analysis, because submissions are shared with third parties. The question
+itself also reveals the link, so when a link seems to carry personal data only its domain
+is asked about. If the domain seems to carry them too, nothing is sent.
 """
 
 from __future__ import annotations
@@ -25,11 +26,11 @@ from phish_triage.parser import Email
 from phish_triage.safe import defang
 from phish_triage.scoring import VIRUSTOTAL_HIGH
 
-API = "https://www.virustotal.com/api/v3/urls/"
+API = "https://www.virustotal.com/api/v3/"
 # Free quota, checked on 2026-12-25: https://docs.virustotal.com/reference/public-vs-premium-api
 PER_MINUTE = 4
 PER_DAY = 500
-MAX_PER_EMAIL = 10
+MAX_PER_EMAIL = 10  # links and domains together
 MAX_URL = 1_000
 CACHE_SECONDS = 24 * 3600
 
@@ -65,43 +66,61 @@ class VirusTotal:
         """Findings, what could not be checked, and notes."""
         findings: list[Finding] = []
         missing: dict[str, int] = {}
-        clean: list[int] = []  # dates of the reports without detections
-        urls = dict.fromkeys(x.url for x in email.links if split_host(x.url)[1])
-        asked = 0
-        for url in urls:
-            problem = private_reason(url, email.to)
-            if not problem and asked >= MAX_PER_EMAIL:
-                problem = f"over the limit of {MAX_PER_EMAIL} per email"
-            report = None
-            if not problem:
-                asked += 1
-                try:
-                    report = self._lookup(url)
-                    problem = "" if report else "unknown to VirusTotal, which does not mean clean"
-                except Stop as exc:
-                    problem = str(exc)
-            if problem:
-                missing[problem] = missing.get(problem, 0) + 1
+        clean: dict[str, list[int]] = {"link": [], "domain": []}  # dates of the reports
+        # Each question once, with the number of links it speaks for.
+        questions: dict[tuple[str, str], int] = {}
+
+        def not_done(reason: str, links: int = 1) -> None:
+            missing[reason] = missing.get(reason, 0) + links
+
+        for url in dict.fromkeys(x.url for x in email.links if split_host(x.url)[1]):
+            question = ("link", url)
+            if reason := private_reason(url, email.to):
+                host = split_host(url)[1]
+                if private_domain(host, email.to):
+                    not_done(f"not sent, nor their domain: {reason}")
+                    continue
+                not_done(f"not sent, only their domain is asked about: {reason}")
+                question = ("domain", host)
+            questions[question] = questions.get(question, 0) + 1
+
+        for number, ((kind, value), links) in enumerate(questions.items()):
+            about = "" if kind == "link" else "whose domain is "
+            if number >= MAX_PER_EMAIL:
+                not_done(f"{about}over the limit of {MAX_PER_EMAIL} questions per email", links)
+                continue
+            try:
+                report = self._lookup(kind, value)
+            except Stop as exc:
+                not_done(f"{about and 'without domain result: '}{exc}", links)
+                continue
+            if report is None:
+                not_done(f"{about}unknown to VirusTotal, which does not mean clean", links)
             elif report["malicious"]:
-                high = report["malicious"] >= VIRUSTOTAL_HIGH
+                size = "high" if report["malicious"] >= VIRUSTOTAL_HIGH else "low"
+                rule = f"virustotal_{size}" if kind == "link" else f"virustotal_domain_{size}"
+                label = "" if kind == "link" else "domain only, the link was not checked: "
                 findings.append(Finding(
-                    "virustotal_high" if high else "virustotal_low",
-                    f"{report['malicious']} of {report['engines']} engines, "
-                    f"{_day(report['date'])}: {defang(url)}",
+                    rule, f"{label}{report['malicious']} of {report['engines']} engines, "
+                          f"{_day(report['date'])}: {defang(value)}",
                 ))
             else:
-                clean.append(report["date"])
+                clean[kind].append(report["date"])
+
         notes = []
-        if clean:
-            notes.append(f"{len(clean)} link(s) without detections, oldest report from "
-                         f"{_day(min(clean))}. This adds no trust.")
+        for kind, dates in clean.items():
+            if dates:
+                label = "" if kind == "link" else " (domain only, their links were not checked)"
+                notes.append(f"{len(dates)} {kind}(s) without detections{label}, oldest report "
+                             f"from {_day(min(dates))}. This adds no trust.")
         return findings, [f"{n} link(s) {reason}" for reason, n in missing.items()], notes
 
     # --- one question ---------------------------------------------------------
 
-    def _lookup(self, url: str) -> dict[str, int] | None:
+    def _lookup(self, kind: str, value: str) -> dict[str, int] | None:
         """The numbers of an existing report, or None if VirusTotal does not have one."""
-        name = hashlib.sha256(url.encode()).hexdigest()  # the cache does not store links
+        # The cache stores a hash, not the link or the domain.
+        name = hashlib.sha256(f"{kind} {value}".encode()).hexdigest()
         saved = self._cache["reports"].get(name)
         if saved and self._now() - saved["saved"] < CACHE_SECONDS:
             return saved["report"]
@@ -109,9 +128,12 @@ class VirusTotal:
             raise Stop(self._stopped)
 
         self._wait_for_quota()
-        link_id = base64.urlsafe_b64encode(url.encode()).decode().strip("=")
+        if kind == "link":
+            path = "urls/" + base64.urlsafe_b64encode(value.encode()).decode().strip("=")
+        else:
+            path = "domains/" + value
         try:
-            response = self._http.get(API + link_id)
+            response = self._http.get(API + path)
         except httpx.HTTPError as exc:  # do not wait for a timeout on every other link
             self._stopped = f"connection failed ({type(exc).__name__})"
             raise Stop(self._stopped) from None
@@ -189,24 +211,50 @@ def private_reason(url: str, recipients: str = "") -> str:
     """
     user, host = split_host(url)
     if len(url) > MAX_URL:
-        return "not sent: too long"
+        return "too long"
     if _internal(host):
-        return "not sent: internal address"
+        return "internal address"
     path = re.sub(r"^https?://[^/?#]*", "", url, flags=re.IGNORECASE)
-    if user or re.search(r"[?#]", path):
-        return "not sent: may carry personal data or a token"
-    subdomain = "" if is_ip(host) else host.removesuffix(org_domain(host))
-    text = unquote(unquote(f"{subdomain}/{path}"))
-    names = [m.lower() for m in re.findall(r"([\w.+-]+)@", recipients)]
-    pieces = [p for p in re.split(r"[/._\-~+,;:=]+", text) if p]
-    if (
+    if user or re.search(r"[?#]", path) or _personal(f"{_subdomain(host)}/{path}", recipients):
+        return "may carry personal data or a token"
+    return ""
+
+
+def private_domain(host: str, recipients: str = "") -> bool:
+    """True if not even the domain may be sent."""
+    return (
+        _internal(host)
+        or is_ip(host)  # an IP address is not a domain
+        or not re.fullmatch(r"[a-z0-9_-]+(\.[a-z0-9_-]+)+", host)
+        or len(host) > 253
+        # A registered name such as shop2024.test is not random by itself, but may be a person's.
+        or _personal(_subdomain(host), recipients)
+        or _names_recipient(host, recipients)
+    )
+
+
+def _subdomain(host: str) -> str:
+    return "" if is_ip(host) else host.removesuffix(org_domain(host))
+
+
+def _pieces(text: str) -> list[str]:
+    return [p for p in re.split(r"[/._\-~+,;:=]+", text) if p]
+
+
+def _personal(text: str, recipients: str) -> bool:
+    text = unquote(unquote(text))
+    return bool(
         "@" in text
         or re.search(r"[0-9a-f-]{16,}", re.sub(r"[^0-9a-f/-]", "/", text.lower()))
-        or any(_looks_random(p) for p in pieces)
-        or any(n in text.lower() if len(n) >= 5 else n in map(str.lower, pieces) for n in names)
-    ):
-        return "not sent: may carry personal data or a token"
-    return ""
+        or any(_looks_random(p) for p in _pieces(text))
+        or _names_recipient(text, recipients)
+    )
+
+
+def _names_recipient(text: str, recipients: str) -> bool:
+    text = text.lower()
+    names = [m.lower() for m in re.findall(r"([\w.+-]+)@", recipients)]
+    return any(n in text if len(n) >= 5 else n in _pieces(text) for n in names)
 
 
 def _looks_random(piece: str) -> bool:
