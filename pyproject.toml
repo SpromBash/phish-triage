@@ -31,3 +31,4 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["SIM905"]  # long word lists read better as "a b c".split()

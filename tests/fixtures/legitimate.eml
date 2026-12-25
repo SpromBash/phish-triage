@@ -1,0 +1,10 @@
+Return-Path: <news@shop.test>
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=shop.test; dkim=pass header.d=shop.test; dmarc=pass header.from=shop.test
+From: "Shop" <news@shop.test>
+To: Ana <ana@example.com>
+Subject: Your order has shipped
+Date: Thu, 24 Dec 2026 09:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<p>Follow it here: <a href="https://www.shop.test/orders">www.shop.test/orders</a></p>

@@ -1,0 +1,74 @@
+"""Weights, thresholds and verdict. Everything that decides the result is on this page."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from phish_triage.checks import Finding
+
+# rule: (points, what it means). Each rule counts once, however many times it appears.
+# There are no negative points: nothing an attacker writes can lower the score.
+RULES: dict[str, tuple[int, str]] = {
+    "dmarc_fail": (25, "DMARC failed: the visible sender is not authenticated"),
+    "spf_dkim_fail": (10, "SPF or DKIM failed"),
+    "display_name": (20, "Sender name does not match its domain"),
+    "reply_to": (15, "Replies go to another domain"),
+    "return_path": (5, "Return-Path uses another domain"),
+    "link_mismatch": (25, "Link shows one domain and goes to another"),
+    "lookalike": (25, "Domain resembles a known brand"),
+    "link_ip": (20, "Link goes to an IP address"),
+    "link_punycode": (15, "Domain uses special characters (punycode)"),
+    "link_shortener": (10, "Link shortener hides the destination"),
+    "attachment_dangerous": (30, "Dangerous attachment type"),
+    "attachment_double": (40, "Attachment with a double extension"),
+}
+# These rules describe the same problem: only the highest one counts.
+EXCLUSIVE = ("attachment_double", "attachment_dangerous")
+
+SUSPICIOUS = 30
+MALICIOUS = 60
+
+ACTIONS = {
+    "low risk": "No strong signs found. If the user still has doubts, review it by hand.",
+    "suspicious": "Keep it out of the inbox. Review the evidence by hand and confirm with the "
+                  "sender through a known channel, not by replying.",
+    "malicious": "Quarantine it. Look for the same sender, links and hashes in other mailboxes, "
+                 "check if anyone clicked or opened it, and escalate.",
+}
+PARTIAL_LOW = "Do not close it yet: complete the missing checks or review it by hand."
+
+
+@dataclass(frozen=True)
+class Reason:
+    rule: str
+    points: int
+    meaning: str
+    evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Verdict:
+    level: str
+    score: int
+    reasons: tuple[Reason, ...]
+    not_checked: tuple[str, ...]  # a verdict with anything here is partial
+    action: str
+
+
+def judge(findings: Iterable[Finding], not_checked: Iterable[str] = ()) -> Verdict:
+    evidence: dict[str, list[str]] = {}
+    for finding in findings:
+        evidence.setdefault(finding.rule, []).append(finding.evidence)
+    if all(rule in evidence for rule in EXCLUSIVE):
+        evidence[EXCLUSIVE[0]] += evidence.pop(EXCLUSIVE[1])
+
+    reasons = [Reason(rule, *RULES[rule], tuple(dict.fromkeys(seen)))
+               for rule, seen in evidence.items()]
+    reasons.sort(key=lambda r: -r.points)
+    score = sum(r.points for r in reasons)
+    level = ("malicious" if score >= MALICIOUS
+             else "suspicious" if score >= SUSPICIOUS else "low risk")
+    missing = tuple(not_checked)
+    action = PARTIAL_LOW if missing and level == "low risk" else ACTIONS[level]
+    return Verdict(level, score, tuple(reasons), missing, action)

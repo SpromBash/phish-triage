@@ -61,7 +61,8 @@ class Email:
     text: str = ""
     links: list[Link] = field(default_factory=list)
     attachments: list[Attachment] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)  # what was not read, and why
+    unread: list[str] = field(default_factory=list)  # content left out: makes the verdict partial
+    warnings: list[str] = field(default_factory=list)  # other oddities
     error: str = ""  # set when the email could not be analysed at all
 
 
@@ -93,7 +94,7 @@ def parse_email(raw: bytes, path: Path = Path("-")) -> Email:
     email = Email(path)
     for name in ("From", "Reply-To", "Return-Path", "To", "Subject"):
         if len(_unfold(msg.get(name, ""))) > MAX_HEADER_CHARS:
-            email.warnings.append(f"{name} header is abnormally long: it was not interpreted")
+            email.unread.append(f"{name} header is abnormally long: it was not interpreted")
     senders = _addresses(msg, "From")
     email.from_name, email.from_address = senders[0]
     email.reply_to = _addresses(msg, "Reply-To")[0][1]
@@ -173,12 +174,12 @@ def _read_body(msg: Message, email: Email) -> None:
     html: list[str] = []
     for number, part in enumerate(_leaf_parts(msg), 1):
         if number > MAX_PARTS:
-            email.warnings.append(f"more than {MAX_PARTS} parts: the rest were not read")
+            email.unread.append(f"more than {MAX_PARTS} parts: the rest were not read")
             break
         try:
             _read_part(part, email, plain, html)
         except Exception as exc:
-            email.warnings.append(f"part {number} could not be read ({type(exc).__name__})")
+            email.unread.append(f"part {number} could not be read ({type(exc).__name__})")
         if part.defects:
             names = ", ".join(sorted({type(d).__name__ for d in part.defects}))
             email.warnings.append(f"part {number} is malformed ({names})")
@@ -191,7 +192,7 @@ def _read_body(msg: Message, email: Email) -> None:
         unread = page.read(source, deadline)
         links += page.links
         if unread:
-            email.warnings.append("HTML broken or too complex: part was only searched for URLs")
+            email.unread.append("HTML broken or too complex: part was only searched for URLs")
             links += [Link(url) for url in _urls_in(unread)]
         links += [Link(url) for url in _urls_in(page.loose_text())]
         texts.append(page.all_text())
@@ -202,7 +203,7 @@ def _read_body(msg: Message, email: Email) -> None:
     with_text = {link.url for link in links if link.text}
     unique = [x for x in dict.fromkeys(links) if x.text or x.url not in with_text]
     if len(unique) > MAX_LINKS:
-        email.warnings.append(f"{len(unique)} links found: only the first {MAX_LINKS} were kept")
+        email.unread.append(f"{len(unique)} links found: only the first {MAX_LINKS} were kept")
     email.links = unique[:MAX_LINKS]
     email.text = "\n".join(plain + texts).strip()
     if not email.text and not email.attachments:
@@ -216,7 +217,7 @@ def _read_part(part: Message, email: Email, plain: list[str], html: list[str]) -
 
     if part.is_multipart():  # an attached email (message/rfc822)
         data = b"".join(p.as_bytes() for p in part.get_payload())
-        email.warnings.append("contains an attached email: extract it and analyse it separately")
+        email.unread.append("contains an attached email: extract it and analyse it separately")
         is_attachment = True
     else:
         data = part.get_payload(decode=True) or b""

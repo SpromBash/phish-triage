@@ -99,7 +99,7 @@ def test_harmless_schemes_and_scripts_are_ignored() -> None:
 def test_link_limit_is_reported() -> None:
     email = parse_email(mail("\n".join(f"https://a.test/{n}" for n in range(150))))
     assert len(email.links) == parser.MAX_LINKS
-    assert any("150 links found" in w for w in email.warnings)
+    assert any("150 links found" in w for w in email.unread)
 
 
 # --- attachments and odd content
@@ -111,7 +111,7 @@ def test_attached_email_is_listed_but_not_opened() -> None:
     email = parse_email(raw)
     assert [a.content_type for a in email.attachments] == ["message/rfc822"]
     assert email.links == []
-    assert any("attached email" in w for w in email.warnings)
+    assert any("attached email" in w for w in email.unread)
 
 
 def test_encoded_attachment_name() -> None:
@@ -168,7 +168,7 @@ def test_links_in_unread_html_are_still_found(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr(parser, "MAX_HTML_SECONDS", -1.0)  # out of time from the start
     email = parse_email(mail('<a href="https://evil.test/x">x</a>', "text/html"))
     assert Link("https://evil.test/x") in email.links
-    assert any("HTML broken" in w for w in email.warnings)
+    assert any("HTML broken" in w for w in email.unread)
 
 
 def test_long_normal_html_is_read_completely() -> None:

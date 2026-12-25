@@ -9,7 +9,9 @@ from typer.testing import CliRunner
 
 from phish_triage.cli import app
 from phish_triage.parser import parse_email
-from phish_triage.report import clean, defang, render, safe_text
+from phish_triage.report import Result, terminal
+from phish_triage.safe import clean, defang, safe_text
+from phish_triage.scoring import judge
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -65,6 +67,6 @@ def test_hostile_fields_are_harmless_and_short() -> None:
     raw = ("From: \x1b[31mx <a@a.test>\nSubject: \x1b]0;pwn\x07 http://a.test\n"
            "Content-Type: text/html\n\n"
            f'<a href="https://a.test/{"x" * 5000}">\x1b[2Jhttps://b.test</a>')
-    output = render(parse_email(raw.encode()))
+    output = terminal(Result(parse_email(raw.encode()), judge([])))
     assert "\x1b" not in output and "\x07" not in output and "http" not in output
     assert max(map(len, output.splitlines())) < 700

@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
+from phish_triage.checks import check_authentication, run_checks
 from phish_triage.parser import find_emails, read_email
-from phish_triage.report import render
+from phish_triage.report import Result, summary, terminal, to_json, to_markdown
+from phish_triage.scoring import judge
 
 app = typer.Typer(add_completion=False, no_args_is_help=True)
 
@@ -22,14 +25,44 @@ def main() -> None:
         sys.stdout.reconfigure(errors="backslashreplace")
 
 
+def triage(path: Path, trusted_server: str = "") -> Result:
+    email = read_email(path)
+    if email.error:
+        return Result(email, None)
+    findings = run_checks(email)
+    auth_findings, auth_missing = check_authentication(email, trusted_server)
+    not_checked = ["VirusTotal: not available yet", "AI: not available yet"]
+    if auth_missing:
+        not_checked.append(f"Authentication (SPF, DKIM, DMARC): {auth_missing}")
+    not_checked += [f"Content: {item}" for item in email.unread]
+    return Result(email, judge(findings + auth_findings, not_checked))
+
+
 @app.command()
 def analyze(
     path: Annotated[Path, typer.Argument(exists=True, help="An .eml file or a folder of them.")],
+    trusted_server: Annotated[str, typer.Option(
+        help="Name of the mail server that received the email, as written at the start of its "
+             "Authentication-Results header. Without it, SPF, DKIM and DMARC are not used.",
+    )] = "",
+    report: Annotated[Path | None, typer.Option(
+        file_okay=False, help="Folder where a Markdown and a JSON report are written.",
+    )] = None,
 ) -> None:
-    """Read emails and show their headers, links and attachments."""
+    """Score emails and explain each verdict."""
     files = find_emails(path)
     if not files:
         typer.echo("No .eml files in that folder.", err=True)
         raise typer.Exit(2)
+    results = []
     for file in files:
-        typer.echo(render(read_email(file)) + "\n")
+        results.append(triage(file, trusted_server))
+        typer.echo(terminal(results[-1]) + "\n")
+    typer.echo(summary(results))
+
+    if report:
+        report.mkdir(parents=True, exist_ok=True)
+        stem = report / f"phish-triage-{datetime.now():%Y%m%d-%H%M%S}"
+        for suffix, text in ((".md", to_markdown(results)), (".json", to_json(results))):
+            stem.with_suffix(suffix).write_text(text, encoding="utf-8", newline="\n")
+            typer.echo(f"Report: {stem.with_suffix(suffix)}")
