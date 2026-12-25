@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets: only the empty .env.example is ever committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# Private notes
+NOTAS-DEFENSA.md
+
+# Real emails never go to git. Only the fictional ones written for this repo do.
+*.eml
+*.mbox
+*.msg
+!src/phish_triage/demo/**/*.eml
+!tests/fixtures/**/*.eml
+corpus/
+
+# Local output: reports and the VirusTotal cache describe real emails
+reports/
+.cache/
+*.log
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
