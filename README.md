@@ -42,7 +42,7 @@ Needs Python 3.11 or later. No keys, no cost, and no internet once installed.
 Windows (PowerShell):
 
 ```powershell
-git clone https://github.com/SPROMbash/phish-triage.git
+git clone https://github.com/SpromBash/phish-triage.git
 cd phish-triage
 py -m venv .venv
 .\.venv\Scripts\pip install -e .
@@ -52,7 +52,7 @@ py -m venv .venv
 Linux or macOS:
 
 ```bash
-git clone https://github.com/SPROMbash/phish-triage.git && cd phish-triage
+git clone https://github.com/SpromBash/phish-triage.git && cd phish-triage
 python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/phish-triage demo
 ```
@@ -153,7 +153,7 @@ because:
 ## Results
 
 Measured once on 2026-12-25, with version
-[`v0.1.0`](https://github.com/SPROMbash/phish-triage/tree/v0.1.0) and the weights already frozen.
+[`v0.1.0`](https://github.com/SpromBash/phish-triage/tree/v0.1.0) and the weights already frozen.
 
 **How.** 40 emails, half phishing and half legitimate, were split at random before seeing any
 score: 20 to adjust the rules and 20 kept apart for this test. Each group had:
