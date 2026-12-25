@@ -26,6 +26,7 @@ MAX_HEADER_CHARS = 2_000
 # Python's HTML reader can take minutes on markup broken on purpose.
 MAX_HTML_SECONDS = 3.0  # per email
 HTML_CHUNK = 4_096
+MAX_HTML_TAG = 2_000_000  # characters of one unfinished tag or comment
 MAX_LINKS = 100
 MAX_PARTS = 200
 
@@ -253,6 +254,10 @@ def _normalise(url: str) -> str:
     return address + mark + rest
 
 
+class _OutOfTime(Exception):
+    pass
+
+
 class _HtmlReader(HTMLParser):
     """Collects links with their visible text. Never loads anything."""
 
@@ -268,26 +273,43 @@ class _HtmlReader(HTMLParser):
 
     def read(self, source: str, deadline: float) -> str:
         """Read in small pieces until the deadline. Returns what was left unread."""
+        self._deadline = deadline
         position = 0
-        while position < len(source) and time.monotonic() < deadline:
-            self.feed(source[position : position + HTML_CHUNK])
-            position += HTML_CHUNK
-        # Newer Python versions hold back the end of a long unfinished piece: read it too.
-        held = getattr(self, "_pending", None)
-        if held:
-            self.rawdata += "".join(held)
-            held.clear()
-            self.goahead(0)
-        # rawdata is the unfinished tail. close() is slow on a long one, so it is skipped.
-        unread = ""
-        if position < len(source) or len(self.rawdata) > HTML_CHUNK:
-            unread = self.rawdata + source[position:]
-        else:
-            self.close()
+        finished = False
+        with contextlib.suppress(_OutOfTime):
+            while position < len(source) and len(self.rawdata) <= MAX_HTML_TAG:
+                self._check_time()
+                position += HTML_CHUNK
+                self.feed(source[position - HTML_CHUNK : position])
+            self._check_time()
+            if self._take_held():
+                self.goahead(0)
+            # rawdata is the unfinished tail. close() is slow on a long one, so it is skipped.
+            if position >= len(source) and len(self.rawdata) <= HTML_CHUNK:
+                self.close()
+                finished = True
+        self._take_held()
         self.finish()
-        return unread
+        return "" if finished else self.rawdata + source[position:]
+
+    def _take_held(self) -> bool:
+        """Recent Python versions hold back the end of a long unfinished piece: recover it."""
+        held = getattr(self, "_pending", None)
+        if not held:
+            return False
+        self.rawdata += "".join(held)
+        held.clear()
+        return True
+
+    def _check_time(self, *_: object) -> None:
+        if time.monotonic() >= self._deadline:
+            raise _OutOfTime
+
+    # Python can read several MB in one step, so the clock is also checked inside it.
+    handle_comment = handle_decl = handle_pi = unknown_decl = _check_time
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self._check_time()
         # Browsers keep the first of two attributes with the same name.
         values = {name: value or "" for name, value in reversed(attrs)}
         if tag in ("script", "style"):
@@ -305,6 +327,7 @@ class _HtmlReader(HTMLParser):
             self.handle_data(" ")
 
     def handle_endtag(self, tag: str) -> None:
+        self._check_time()
         if tag in ("script", "style"):
             self._hidden = max(0, self._hidden - 1)
         elif tag == "a":

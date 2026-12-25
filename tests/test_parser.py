@@ -185,6 +185,33 @@ def test_a_link_at_the_end_of_long_broken_html_is_not_lost() -> None:
     assert any("HTML broken" in w for w in email.unread)
 
 
+LINKS = '<a href="https://a.test">x</a>' * 250_000  # 7.5 MB
+HALF = 4_096 * 2**11  # where recent Python versions stop to read an unfinished piece
+
+
+@pytest.mark.parametrize("source", [
+    # Much work arrives at once: a long comment that ends late, followed by many tags.
+    LINKS[:6_000_000] + "<!--" + "A" * (HALF - 4) + "-->" + LINKS,
+    LINKS[:6_000_000] + "<!--" + "A" * (HALF - 4) + "-->" + "<!---->" * 1_000_000,
+    "<a " * 7_000_000,  # one tag that never ends
+], ids=["late-links", "late-comments", "endless-tag"])
+def test_long_hostile_html_respects_the_time_limit(source: str) -> None:
+    page = parser._HtmlReader()
+    start = time.monotonic()
+    unread = page.read(source + " https://evil.test/end ", start + parser.MAX_HTML_SECONDS)
+    # The clock cannot stop a single search inside Python: one second of margin for it.
+    assert time.monotonic() - start < parser.MAX_HTML_SECONDS + 1
+    assert "https://evil.test/end" in unread + page.loose_text()
+
+
+@pytest.mark.parametrize("piece", ["<a>", "</a>", "<!--x-->", "<!doctype x>", "<?x>"])
+def test_the_clock_is_checked_inside_a_long_step(piece: str) -> None:
+    page = parser._HtmlReader()
+    page._deadline = 0.0  # already out of time
+    with pytest.raises(parser._OutOfTime):
+        page.feed(piece)
+
+
 def test_two_senders_in_one_from_header() -> None:
     email = parse_email(mail(headers="From: a@a.test, b@b.test\n"))
     assert email.from_address == "a@a.test"

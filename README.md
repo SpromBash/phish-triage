@@ -47,8 +47,11 @@ text: without it, the rules would have flagged 1 of 10.
 
 Measured once on 2026-12-25, with version
 [`v0.1.0`](https://github.com/SpromBash/phish-triage/tree/v0.1.0) and the weights already frozen.
-It ran on Python 3.12.10. On more recent releases (seen on 3.11.18 and 3.14), `v0.1.0` can miss links at the end of
-very long HTML. That is fixed in `main`, without changing any rule or weight.
+
+**To use the tool, take `v0.1.1` or later.** The numbers here belong to `v0.1.0`, on Python
+3.12.10, and were not measured again. `v0.1.1` has the same rules and weights, but fixes how long
+HTML is read: on more recent Python releases (seen on 3.11.18 and 3.14), `v0.1.0` can miss links
+at the end of it and can go past its time limit.
 
 **How.** 40 emails, half phishing and half legitimate, were split at random before seeing any
 score: 20 to adjust the rules and 20 kept apart for this test. Each group had:
