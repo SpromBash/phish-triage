@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from phish_triage.checks import Finding
 
@@ -27,7 +27,13 @@ RULES: dict[str, tuple[int, str]] = {
     # Weaker than any link detection: a good domain can host one bad page.
     "virustotal_domain_low": (5, "VirusTotal: 1 or 2 engines call a domain malicious"),
     "virustotal_domain_high": (10, "VirusTotal: 3 or more engines call a domain malicious"),
+    "ai_credentials": (15, "AI: asks for passwords, codes or card details"),
+    "ai_money": (15, "AI: asks for money"),
+    "ai_impersonation": (10, "AI: pretends to be someone else"),
+    "ai_urgency": (5, "AI: pressure to act fast"),
+    "ai_other": (5, "AI: other sign of deception"),
 }
+AI_MAX = 30  # all AI signs together: enough for "suspicious", never for "malicious"
 VIRUSTOTAL_HIGH = 3  # engines
 # Each group describes the same problem: only the first one that appears counts.
 EXCLUSIVE = (
@@ -77,6 +83,13 @@ def judge(findings: Iterable[Finding], not_checked: Iterable[str] = ()) -> Verdi
     reasons = [Reason(rule, *RULES[rule], tuple(dict.fromkeys(seen)))
                for rule, seen in evidence.items()]
     reasons.sort(key=lambda r: -r.points)
+    left = AI_MAX
+    for i, reason in enumerate(reasons):
+        if reason.rule.startswith("ai_"):
+            if reason.points > left:
+                reasons[i] = reason = replace(
+                    reason, points=left, meaning=f"{reason.meaning} (AI maximum: {AI_MAX})")
+            left -= reason.points
     score = sum(r.points for r in reasons)
     level = ("malicious" if score >= MALICIOUS
              else "suspicious" if score >= SUSPICIOUS else "low risk")

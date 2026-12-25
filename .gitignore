@@ -29,7 +29,7 @@ NOTAS-DEFENSA.md
 !tests/fixtures/**/*.eml
 corpus/
 
-# Local output: reports and the VirusTotal cache describe real emails
+# Local output: reports and the VirusTotal and AI caches describe real emails
 reports/
 .cache/
 *.log

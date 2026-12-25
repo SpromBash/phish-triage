@@ -13,7 +13,7 @@ from phish_triage import cli
 from phish_triage.parser import Email, Link
 from phish_triage.report import Result, terminal, to_json
 from phish_triage.scoring import RULES, judge
-from phish_triage.virustotal import VirusTotal, private_reason
+from phish_triage.virustotal import VirusTotal, private_domain, private_reason
 
 KEY = "fake-key-for-tests"
 API = "https://www.virustotal.com/api/v3/"
@@ -272,6 +272,11 @@ def test_domains_that_are_never_sent(tmp_path: Path, url: str) -> None:
     _, missing, _ = fake.vt.check(email)
     assert fake.requests == []
     assert missing[0].startswith("1 link(s) not sent, nor their domain")
+
+
+@pytest.mark.parametrize("host", ["jgarcia.evil.example", "josé.evil.example"])
+def test_parts_of_the_recipient_name_are_private(host: str) -> None:
+    assert private_domain(host, '"José García" <jose.garcia@corp.example>')
 
 
 def test_domain_without_report_or_detections(tmp_path: Path) -> None:

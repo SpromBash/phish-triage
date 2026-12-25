@@ -1,0 +1,15 @@
+From: "Soporte Banco Ejemplo" <avisos@banco-ejemplo.test>
+To: "Marta Ruiz" <marta.ruiz@example.com>
+Subject: Su cuenta ha sido bloqueada
+Date: Thu, 24 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Estimada Marta:
+
+Hemos detectado un acceso no autorizado. Su cuenta será cancelada en 24 horas.
+Confirme su contraseña y el código que recibirá por SMS en este enlace:
+https://banco-ejemplo.test/verificar?cliente=marta.ruiz@example.com
+
+Si tiene dudas, llame al +34 600 123 456.

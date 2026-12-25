@@ -14,8 +14,10 @@ import ipaddress
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Callable
 from datetime import UTC, datetime
+from email.utils import getaddresses
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -252,9 +254,29 @@ def _personal(text: str, recipients: str) -> bool:
 
 
 def _names_recipient(text: str, recipients: str) -> bool:
-    text = text.lower()
-    names = [m.lower() for m in re.findall(r"([\w.+-]+)@", recipients)]
+    text = plain(text)
+    names = {plain(m) for m in re.findall(r"([\w.+-]+)@", recipients)}
+    names |= recipient_names(recipients)
     return any(n in text if len(n) >= 5 else n in _pieces(text) for n in names)
+
+
+# Words of a name or address that are too common to be replaced in the text.
+COMMON = set("admin contact contacto del email hello hola info las los mail office sales "
+             "soporte support the van ventas von".split())
+
+
+def recipient_names(recipients: str) -> set[str]:
+    """Words of the recipient's name and of their address, before the @."""
+    words = []
+    for name, address in getaddresses([recipients]):
+        words += re.findall(r"[^\W\d_]{3,}", f"{name} {address.partition('@')[0]}")
+    return {plain(w) for w in words} - COMMON
+
+
+def plain(word: str) -> str:
+    """José -> jose."""
+    word = unicodedata.normalize("NFKD", word)
+    return "".join(c for c in word if not unicodedata.combining(c)).casefold()
 
 
 def _looks_random(piece: str) -> bool:
