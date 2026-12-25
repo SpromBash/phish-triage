@@ -56,7 +56,7 @@ def test_missing_checks_do_not_change_the_score_but_change_the_advice() -> None:
     assert "Do not close it yet" not in complete.action
 
 
-def test_the_readme_shows_the_real_points() -> None:
-    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
-    rows = {line for line in readme.splitlines() if line.startswith("| ")}
+def test_the_documentation_shows_the_real_points() -> None:
+    page = (Path(__file__).parents[1] / "docs/how-it-works.md").read_text(encoding="utf-8")
+    rows = {line for line in page.splitlines() if line.startswith("| ")}
     assert all(f"| {points} | {meaning} |" in rows for points, meaning in RULES.values())

@@ -1,19 +1,20 @@
 # phish-triage
 
-Helps a SOC analyst **decide which suspicious email to look at first, and why**. It reads
-`.eml` files, looks for signs of phishing and adds up points. Every point shows the rule that
-gave it and the evidence behind it.
+**Got a suspicious email? This program tells you how suspicious it is, and why.**
+
+You give it an email saved as a file. It checks the sender, the links and the attachments, and
+gives you a verdict with its reasons and what to do next. It is made for SOC analysts who have to
+decide which email to look at first.
+
+It never opens links or attachments. By default, nothing leaves your computer.
 
 ![Real output of the demo for one fictional email](docs/demo.png)
 
-*Real output of `phish-triage demo` for one of its eight fictional emails. The AI and VirusTotal
-answers in the demo are simulated, and the output says so.*
+*Real output of the demo. The email is fictional, and its AI and VirusTotal answers are simulated.*
 
-## Try it in one minute
+## 1. Install it and see the demo
 
-Needs Python 3.11 or later. No keys, no cost, and no internet once installed.
-
-Windows (PowerShell):
+You need Python 3.11 or later and Git. In Windows PowerShell:
 
 ```powershell
 git clone https://github.com/SpromBash/phish-triage.git
@@ -23,7 +24,10 @@ py -m venv .venv
 .\.venv\Scripts\phish-triage demo
 ```
 
-Linux or macOS:
+The demo analyses eight fictional emails. It needs no keys, and no internet once installed.
+
+<details>
+<summary>Linux or macOS</summary>
 
 ```bash
 git clone https://github.com/SpromBash/phish-triage.git && cd phish-triage
@@ -31,210 +35,92 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/phish-triage demo
 ```
 
-## Results
+In the commands below, write `.venv/bin/phish-triage` instead of `.\.venv\Scripts\phish-triage`.
 
-**It is not a reliable phishing detector.** It sorts and explains; the analyst decides. In the
-only measurement so far, its local rules flagged:
+</details>
 
-| | Flagged by the local rules |
-|---|---:|
-| All the phishing emails kept apart for the test | **7 of 10** |
-| Only those from campaigns not seen while adjusting the rules | **2 of 5** |
+## 2. Analyse your own emails
 
-The two numbers differ because five of the seven hits belong to campaigns that were already in
-the emails used to adjust the rules. Almost everything depends on one sign, long random filler
-text: without it, the rules would have flagged 1 of 10.
+**Save the email as an `.eml` file.** In Gmail, on a computer: open the email, click the three dots
+and choose **Download message**. In other mail programs, look for *Save as* or *Download* and
+choose `.eml`. Do not click anything inside the email.
 
-Measured once on 2026-12-25, with version
-[`v0.1.0`](https://github.com/SpromBash/phish-triage/tree/v0.1.0) and the weights already frozen.
+**Put the files in a folder.** For example, create one called `my-emails` inside `phish-triage`:
 
-**To use the tool, take `v0.1.1` or later.** The numbers here belong to `v0.1.0`, on Python
-3.12.10, and were not measured again. `v0.1.1` has the same rules and weights, but fixes how long
-HTML is read: on more recent Python releases (seen on 3.11.18 and 3.14), `v0.1.0` can miss links
-at the end of it and can go past its time limit.
-
-**How.** 40 emails, half phishing and half legitimate, were split at random before seeing any
-score: 20 to adjust the rules and 20 kept apart for this test. Each group had:
-
-- 10 phishing emails, from the 1,000 newest samples of
-  [phishing_pot](https://github.com/rf-peixoto/phishing_pot);
-- 7 recent legitimate emails from my own mailbox;
-- 3 old legitimate emails from the
-  [SpamAssassin public corpus](https://spamassassin.apache.org/old/publiccorpus/).
-
-With the first weights, the rules flagged 0 of the 10 phishing emails of the adjustment group.
-Two rules were added because of that: the random filler text and "no link goes to the sender's
-own domain".
-
-**What came out**, for the 20 emails kept apart:
-
-| Version | Real type | `low risk` | `suspicious` | `malicious` |
-|---|---|---:|---:|---:|
-| Local rules | Phishing | 3 | 7 | 0 |
-| | Legitimate | 10 | 0 | 0 |
-| Rules + SPF, DKIM, DMARC | Phishing | 3 | 7 | 0 |
-| | Legitimate | 10 | 0 | 0 |
-| Rules + VirusTotal | Phishing | 2 | 7 | 1 |
-| | Legitimate | 10 | 0 | 0 |
-| All three | Phishing | 2 | 7 | 1 |
-| | Legitimate | 10 | 0 | 0 |
-
-In campaigns not seen while adjusting, the rules flagged 2 of 5, and 3 of 5 with VirusTotal.
-"Seen" means that the email links to the same domain as some email of the adjustment group.
-
-**What it missed**
-
-| Email | Score | Why |
-|---|---:|---|
-| `pot-14` | 0, or 5 with VirusTotal | The subject uses look-alike letters, which no rule checks. It passed SPF and DKIM |
-| `pot-20` | 15 | Money fraud written as plain text, without links. Only the different reply address counted |
-| `pot-08` | 25, or 30 with VirusTotal | Fake phone bill. One sign was not enough without VirusTotal |
-
-**Why these numbers look better than they are**
-
-- Five of the seven hits come from campaigns that were also in the adjustment group.
-- One sign carries the result. Without the filler text rule, the rules would have flagged 1 of 10.
-- `pot-06` and `pot-08` got points partly by accident: Outlook had rewritten their links, so the
-  visible domain and the real one no longer matched. The same can happen to legitimate emails.
-- Many samples are casino spam rather than classic phishing.
-- The phishing and the legitimate emails come from different sources, and some from different
-  decades.
-- No legitimate email was flagged, but there were only ten. The real rate could still be as high
-  as about 26% (95% confidence).
-- My own emails were not sent to VirusTotal, for privacy. Its false alarms on recent legitimate
-  email were not measured.
-- The AI check was not measured at all.
-
-The emails are not published. The scripts are in [`scripts/`](scripts).
-
-## Limits
-
-- It does not read images, QR codes or the content of attachments. It does not flag zip files.
-- The brand list is short (25) and written by hand. Other brands are not recognised.
-- Newsletters whose visible links go through a tracking domain can get 25 points for nothing.
-- Without `--ai`, a fraud that only uses words gets few points or none.
-- It believes the first `Authentication-Results` header with the name you give. If your server
-  does not add its own, a fake one could be believed.
-- The free VirusTotal API does not allow commercial use: a company would need the paid one.
-
-## Status of the AI check
-
-**The connection to the Claude API has been tested with simulated answers only. No real call has
-been made.** The tests cover how the request is built, how private data is removed, how the
-answer is validated, the score, the cache and the errors. They do not show:
-
-- that a real request works from start to end;
-- how well the model finds phishing: there are no accuracy figures for the AI;
-- how the real model reacts to emails that try to give it orders. The tests show that such an
-  email cannot lower its score, even if the AI obeys it.
-
-## Use it
-
-The examples assume that the virtual environment is active (`.\.venv\Scripts\activate` on
-Windows, `source .venv/bin/activate` elsewhere).
-
-```bash
-phish-triage analyze mail.eml                         # one email, local rules only
-phish-triage analyze folder --report reports          # a folder, with Markdown and JSON reports
-phish-triage analyze mail.eml --trusted-server mx.example.com   # also use SPF, DKIM and DMARC
-phish-triage analyze mail.eml --virustotal            # look up its links; needs a free key
-phish-triage analyze mail.eml --ai                    # ask Claude; needs your own paid key
+```powershell
+mkdir my-emails
 ```
 
-- `--trusted-server` is the name of the server that received the email, as written at the start
-  of its `Authentication-Results` header. An attacker can write a fake one, so without this
-  option those results are not used.
-- `--ai` shows the model, the data that would be sent and an estimated cost, and asks before
-  sending anything.
-- Keys go in `.env`. Copy `.env.example` and write them there.
+**Analyse the folder**, or just one email:
+
+```powershell
+.\.venv\Scripts\phish-triage analyze my-emails
+.\.venv\Scripts\phish-triage analyze my-emails\message.eml
+```
+
+**To save the result**, add `--report reports`. It creates a Markdown and a JSON report in the
+`reports` folder.
+
+## 3. Read the result
+
+| Verdict | Points | What it means |
+|---|---:|---|
+| `LOW RISK` | 0-29 | Few signs found. **It does not mean that the email is safe** |
+| `SUSPICIOUS` | 30-59 | Keep it out of the inbox and review it |
+| `MALICIOUS` | 60 or more | Several signs, or very serious ones. Quarantine it |
+
+- **Reasons:** each sign found, its points and the evidence. The score is their sum.
+- **Not checked:** what the program could not check. The verdict then says `PARTIAL`.
+- **Next:** what to do with the email.
+
+`PARTIAL` is normal: the optional checks below are off until you ask for them.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[.eml file] --> B[Read headers, links<br>and attachments]
-    B --> C[Local rules]
-    B -. --virustotal .-> D[VirusTotal:<br>existing reports only]
-    B -. --ai .-> E[Claude: signs<br>with a quote]
-    E --> F[Discard quotes that<br>are not in the email]
-    C --> G[Add up points]
-    D --> G
-    F --> G
-    G --> H[Verdict, reasons,<br>what was not checked,<br>next action]
-```
+1. It reads the email file without opening anything in it.
+2. It looks for signs of phishing: a fake sender, a link that shows one address and goes to
+   another, a dangerous attachment, and so on.
+3. Each sign adds points. Nothing takes points away.
+4. The total gives the verdict.
 
-Nothing in the email is opened or run, and no link is visited.
+[All the rules and their points](docs/how-it-works.md)
 
-## How the verdict is calculated
+## Optional checks
 
-The score is a sum. Each rule counts once, and nothing takes points away: an attacker controls
-the text and can also pass SPF, DKIM and DMARC, so none of that proves good intentions.
+Add them at the end of the `analyze` command.
 
-| Score | Verdict |
-|---:|---|
-| 0-29 | `low risk`: few signs found. It does not mean that the email is safe |
-| 30-59 | `suspicious` |
-| 60 or more | `malicious` |
+| Option | What it adds | What it needs |
+|---|---|---|
+| `--trusted-server NAME` | Uses the SPF, DKIM and DMARC results. Without it they are ignored, because an attacker can fake them | The name of the server that received the email, at the start of its `Authentication-Results` header |
+| `--virustotal` | Looks up the reputation of the links | A free VirusTotal key |
+| `--ai` | Asks Claude for signs of deception in the text | Your own paid Claude API key. It shows the cost and asks before sending |
 
-If a check was not done, the verdict says `PARTIAL` and lists what is missing.
+To add a key, copy `.env.example`, name the copy `.env` and write the key there. These two checks
+send data to those services: [what is sent](docs/how-it-works.md#privacy-and-safety).
 
-| Points | Rule |
-|---:|---|
-| 40 | Attachment with a double extension |
-| 40 | VirusTotal: 3 or more engines call a link malicious |
-| 30 | Dangerous attachment type |
-| 25 | DMARC failed: the visible sender is not authenticated |
-| 25 | Link shows one domain and goes to another |
-| 25 | Domain resembles a known brand |
-| 20 | Sender name does not match its domain |
-| 20 | Link goes to an IP address |
-| 20 | Long random text, often used to confuse filters |
-| 15 | Replies go to another domain |
-| 15 | Domain uses special characters (punycode) |
-| 15 | No link goes to the sender's own domain |
-| 15 | VirusTotal: 1 or 2 engines call a link malicious |
-| 15 | AI: asks for passwords, codes or card details |
-| 15 | AI: asks for money |
-| 10 | SPF or DKIM failed |
-| 10 | Link shortener hides the destination |
-| 10 | VirusTotal: 3 or more engines call a domain malicious |
-| 10 | AI: pretends to be someone else |
-| 5 | Return-Path uses another domain |
-| 5 | VirusTotal: 1 or 2 engines call a domain malicious |
-| 5 | AI: pressure to act fast |
-| 5 | AI: other sign of deception |
+The AI check has been tested **with simulated answers only**, never with a real call.
 
-Rules that describe the same problem do not add up: only the strongest counts. All the AI signs
-together give 30 points at most, so the AI alone can never reach `malicious`. Weights and
-thresholds are in one file: [`scoring.py`](src/phish_triage/scoring.py).
+## How reliable is it?
 
-### Why three VirusTotal detections are not enough for `malicious`
+**It helps you decide, but it is not a reliable phishing detector.** In a small test with 20
+emails, the local rules flagged:
 
-They give 40 points, which is `suspicious`. That already means keeping the email out of the
-inbox, and any other sign worth 20 points makes it `malicious`. Three detections alone do not,
-because:
+| Phishing emails | Flagged |
+|---|---:|
+| All of them | **7 of 10** |
+| Only those from campaigns not seen while adjusting the rules | **2 of 5** |
 
-- engines make mistakes and can copy each other, so three detections are not three independent
-  proofs;
-- a hacked website can be detected while the email that links to it is legitimate;
-- a report describes the link on the day it was analysed, not today;
-- in this measurement only one test email had a link with three or more detections. One case is
-  not enough to justify a stronger rule.
+The first number looks better because five of its seven hits came from campaigns already seen.
+Almost everything depends on one sign, long random filler text: without it, 1 of 10. None of the
+10 legitimate emails was flagged, but ten are too few to be sure.
 
-## Privacy and safety
+It does not read images, QR codes or the content of attachments, and it can miss frauds that only
+use words.
 
-- **By default nothing leaves your computer.** The program can only connect to VirusTotal and to
-  the Claude API, and only if you ask for it. The tests fail if it tries to connect.
-- **VirusTotal:** it only reads existing reports and never submits anything. Links that seem to
-  carry personal data or tokens are not sent: only their domain is, if it looks clean. "No
-  report" is shown as unknown, not as safe.
-- **AI:** email addresses, numbers of 7 or more digits and the recipient's name are replaced by
-  labels, and links are reduced to their domain. Names of other people, postal addresses and
-  company names can remain.
-- **Local cache:** `.cache/` keeps the VirusTotal answers without the links, and the AI answers
-  with short quotes from the emails. Git ignores it.
-- **Output:** links are always disabled (`hxxps://example[.]com`), and control characters and
-  Markdown from the email are neutralised.
+The test used `v0.1.0`. Use `v0.1.1` or later, which has the same rules and fixes how long emails
+are read.
+
+[Full results, failures and limits](docs/results.md) · [All the limits](docs/how-it-works.md#limits)
 
 ## Next steps
 
