@@ -35,7 +35,15 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/phish-triage demo
 ```
 
-In the commands below, write `.venv/bin/phish-triage` instead of `.\.venv\Scripts\phish-triage`.
+To analyse your own emails (step 2):
+
+```bash
+mkdir my-emails
+.venv/bin/phish-triage analyze my-emails
+.venv/bin/phish-triage analyze my-emails/message.eml
+```
+
+The program is tested on Linux and Windows. It has not been tested on macOS.
 
 </details>
 
