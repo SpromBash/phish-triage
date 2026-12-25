@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 
 import pytest
 
@@ -53,3 +54,9 @@ def test_missing_checks_do_not_change_the_score_but_change_the_advice() -> None:
     assert partial.not_checked == ("AI: off",)
     assert "Do not close it yet" in partial.action
     assert "Do not close it yet" not in complete.action
+
+
+def test_the_readme_shows_the_real_points() -> None:
+    readme = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    rows = {line for line in readme.splitlines() if line.startswith("| ")}
+    assert all(f"| {points} | {meaning} |" in rows for points, meaning in RULES.values())
