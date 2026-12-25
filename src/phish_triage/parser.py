@@ -272,6 +272,12 @@ class _HtmlReader(HTMLParser):
         while position < len(source) and time.monotonic() < deadline:
             self.feed(source[position : position + HTML_CHUNK])
             position += HTML_CHUNK
+        # Newer Python versions hold back the end of a long unfinished piece: read it too.
+        held = getattr(self, "_pending", None)
+        if held:
+            self.rawdata += "".join(held)
+            held.clear()
+            self.goahead(0)
         # rawdata is the unfinished tail. close() is slow on a long one, so it is skipped.
         unread = ""
         if position < len(source) or len(self.rawdata) > HTML_CHUNK:

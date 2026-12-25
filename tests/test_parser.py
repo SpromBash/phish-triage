@@ -178,6 +178,13 @@ def test_long_normal_html_is_read_completely() -> None:
     assert email.warnings == []
 
 
+def test_a_link_at_the_end_of_long_broken_html_is_not_lost() -> None:
+    broken = f'<img src="{"A" * 300_000} https://evil.test/x '  # the tag never ends
+    email = parse_email(mail(broken, "text/html"))
+    assert Link("https://evil.test/x") in email.links
+    assert any("HTML broken" in w for w in email.unread)
+
+
 def test_two_senders_in_one_from_header() -> None:
     email = parse_email(mail(headers="From: a@a.test, b@b.test\n"))
     assert email.from_address == "a@a.test"
