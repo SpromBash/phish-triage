@@ -11,6 +11,7 @@ from phish_triage.parser import Attachment, Email
 from phish_triage.safe import clean, defang, markdown, safe_text, shorten
 from phish_triage.scoring import MALICIOUS, SUSPICIOUS, Verdict
 
+SIMULATED = "SIMULATED AI and SIMULATED VirusTotal: demo answers, not real results"
 MAX_EVIDENCE = 3  # per reason; the JSON report keeps all
 
 
@@ -18,6 +19,8 @@ MAX_EVIDENCE = 3  # per reason; the JSON report keeps all
 class Result:
     email: Email
     verdict: Verdict | None  # None when the email could not be analysed
+    simulated: bool = False  # demo: the AI and VirusTotal answers are not real
+    without_ai: Verdict | None = None  # demo: to compare
 
 
 def headline(verdict: Verdict) -> str:
@@ -42,6 +45,11 @@ def terminal(result: Result) -> str:
     if verdict is None:
         return "\n".join([*lines, f"  NOT ANALYSED: {email.error}"])
 
+    if result.simulated:
+        lines.append(f"  {SIMULATED}")
+    if result.without_ai:
+        lines += [f"  Without AI:         {headline(result.without_ai)}",
+                  f"  With SIMULATED AI:  {headline(verdict)}"]
     lines += [
         f"  VERDICT:  {headline(verdict)}",
         f"  From:     {_sender(email)}",
@@ -74,13 +82,18 @@ def to_markdown(results: Sequence[Result]) -> str:
         f"Suspicious from {SUSPICIOUS} points, malicious from {MALICIOUS}. "
         "Links are defanged on purpose.", "",
     ]
-    for email, verdict in ((r.email, r.verdict) for r in results):
+    if any(r.simulated for r in results):
+        lines += [f"> **{SIMULATED}**", ""]
+    for result in results:
+        email, verdict = result.email, result.verdict
         lines += [f"## {markdown(safe_text(email.path.name))}", ""]
         if verdict is None:
             lines += [f"**Not analysed:** {markdown(email.error)}", ""]
             continue
         lines += [
             f"**{headline(verdict)}**", "",
+            *([f"- Without AI: {headline(result.without_ai)}",
+               f"- With SIMULATED AI: {headline(verdict)}"] if result.without_ai else []),
             f"- From: {markdown(_sender(email))}",
             f"- Reply-To: {markdown(defang(email.reply_to)) or 'none'}",
             f"- Return-Path: {markdown(defang(email.return_path)) or 'none'}",
@@ -115,8 +128,14 @@ def _attachment(item: Attachment) -> str:
 def to_json(results: Sequence[Result]) -> str:
     """The body of the email and its recipients are left out: the report may be shared."""
     emails = []
-    for email, verdict in ((r.email, r.verdict) for r in results):
+    for result in results:
+        email, verdict = result.email, result.verdict
         entry: dict[str, object] = {"file": safe_text(email.path.name)}
+        if result.simulated:
+            entry["simulated"] = SIMULATED
+        if result.without_ai:
+            entry["without_ai"] = {
+                "verdict": result.without_ai.level, "score": result.without_ai.score}
         if verdict is None:
             emails.append({**entry, "error": email.error})
             continue

@@ -1,0 +1,16 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=office-supplies.test; dkim=pass header.d=office-supplies.test; dmarc=pass header.from=office-supplies.test
+From: "Office Supplies Billing" <billing@office-supplies.test>
+Reply-To: billing-team@collector.test
+To: "Laura Green" <laura.green@example.com>
+Subject: Invoice 2214
+Date: Thu, 24 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Hello Laura,
+
+Please find invoice 2214 here: https://files.office-supplies.test/invoice
+Our bank details have changed. Use the new account shown in the document.
+
+Regards,
+Billing

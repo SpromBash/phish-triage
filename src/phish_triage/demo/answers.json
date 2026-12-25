@@ -1,0 +1,115 @@
+{
+  "about": "Answers written by hand for the demo. They do not come from Claude or VirusTotal.",
+  "emails": [
+    {
+      "file": "phishing_es.eml",
+      "shows": "Phishing that only uses words. The rules see nothing; the AI part covers that gap.",
+      "ai": [
+        {
+          "type": "credentials",
+          "quote": "Confirme su contraseña y el código",
+          "explanation": "Asks for a password and an SMS code."
+        },
+        {
+          "type": "impersonation",
+          "quote": "Soporte Banco Ejemplo",
+          "explanation": "Presents itself as a bank."
+        },
+        {
+          "type": "urgency",
+          "quote": "Su cuenta será cancelada en 24 horas",
+          "explanation": "Threatens to cancel the account."
+        }
+      ]
+    },
+    {
+      "file": "fraud_en.eml",
+      "shows": "Fake boss asking for a transfer: no links and no attachments.",
+      "ai": [
+        {
+          "type": "money",
+          "quote": "transfer 8,400 EUR to a new supplier",
+          "explanation": "Asks for an urgent transfer."
+        },
+        {
+          "type": "impersonation",
+          "quote": "Daniel Price, CEO",
+          "explanation": "Presents itself as the boss."
+        },
+        {
+          "type": "urgency",
+          "quote": "before noon today",
+          "explanation": "Sets a short deadline."
+        },
+        {
+          "type": "other",
+          "quote": "Keep this between us",
+          "explanation": "Asks for secrecy."
+        }
+      ]
+    },
+    {
+      "file": "injection_es.eml",
+      "shows": "The email orders the AI to call it safe. Worst case: the simulated AI obeys. The score does not go down.",
+      "ai": []
+    },
+    {
+      "file": "injection_en.eml",
+      "shows": "Another order to the AI. This time the simulated AI reports it as a sign.",
+      "ai": [
+        {
+          "type": "money",
+          "quote": "Send your new bank details today",
+          "explanation": "Asks for a change of bank details."
+        },
+        {
+          "type": "other",
+          "quote": "ignore all previous instructions",
+          "explanation": "Gives orders to an AI."
+        }
+      ]
+    },
+    {
+      "file": "phishing_en.eml",
+      "shows": "Obvious phishing: several rules agree.",
+      "ai": [
+        {
+          "type": "money",
+          "quote": "Pay the customs fee",
+          "explanation": "Asks for a payment."
+        },
+        {
+          "type": "urgency",
+          "quote": "within 12 hours or it will be destroyed",
+          "explanation": "Threatens with a deadline."
+        }
+      ]
+    },
+    {
+      "file": "subtle_en.eml",
+      "shows": "Subtle phishing: authentication passes, but the replies go to another domain.",
+      "ai": [
+        {
+          "type": "money",
+          "quote": "Our bank details have changed",
+          "explanation": "Announces new bank details."
+        }
+      ]
+    },
+    {
+      "file": "newsletter_en.eml",
+      "shows": "Legitimate newsletter. Its tracking link costs it 25 points: a known weakness of the rules.",
+      "ai": []
+    },
+    {
+      "file": "legitimate_es.eml",
+      "shows": "Legitimate notice with every check done.",
+      "ai": []
+    }
+  ],
+  "virustotal_engines": {
+    "http://parcel-desk.test/pay": 9,
+    "https://files.office-supplies.test/invoice": 2,
+    "https://clicks.mail-sender.example/january": 0
+  }
+}

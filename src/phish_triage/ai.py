@@ -36,6 +36,7 @@ EFFORT = "low"
 MAX_TOKENS = 3_000  # of the answer, including what the model thinks
 MAX_TEXT = 12_000  # characters of the body that are sent
 MAX_SIGNS = 20
+TYPICAL_ANSWER = 700  # tokens; a guess for the estimate, not a measurement
 MIN_QUOTE = 4  # a shorter quote would appear in any email
 
 SYSTEM = """\
@@ -96,9 +97,9 @@ class AI:
     def check(self, email: Email) -> tuple[list[Finding], list[str], list[str]]:
         """Findings, what could not be checked, and notes."""
         fields, cut = prepare(email)
-        if not (fields["subject"] or fields["body"]):
+        if not _has_text(fields):
             return [], ["the email has no text to read"], []
-        answer = self._ask(json.dumps(fields, ensure_ascii=False))
+        answer = self._ask(_request(self.model, fields))
         if isinstance(answer, str):
             return [], [answer], []
 
@@ -123,6 +124,41 @@ class AI:
             notes.append("no signs in the text. This adds no trust.")
         return findings, missing, notes
 
+    @property
+    def problem(self) -> str:
+        """Why the AI cannot be used, or an empty string."""
+        return self._stopped
+
+    def plan(self, emails: list[Email]) -> tuple[int, str]:
+        """How many calls would be paid, and what to tell the user before making them."""
+        new, tokens = set(), 0
+        for email in emails:
+            fields, _ = prepare(email)
+            request = _request(self.model, fields)
+            name = _name(request)
+            if email.error or not _has_text(fields) or name in self._cache or name in new:
+                continue
+            new.add(name)
+            tokens += len(json.dumps(request, ensure_ascii=False)) // 3  # about 3 letters each
+        if not new:
+            return 0, "AI: nothing new to ask, so nothing is sent or paid."
+        price = PRICES.get(self.model)
+        cost = "unknown (no price for this model)"
+        if price:
+            usual, most = ((tokens * price[0] + len(new) * answer * price[1]) / 1e6
+                           for answer in (TYPICAL_ANSWER, MAX_TOKENS))
+            cost = f"about ${usual:.4f}; about ${most:.4f} if every answer is as long as allowed"
+        return len(new), f"""\
+The AI check sends data to Anthropic and costs money.
+  Model:     {safe_text(self.model)}
+  Emails:    {len(new)} (one paid call each)
+  Sent:      sender name and domain, subject, and the first {MAX_TEXT} characters of the text.
+             Links are reduced to their domain. Email addresses, numbers of 7 or more digits
+             and the recipient's name are replaced by labels.
+  Careful:   names of other people, postal addresses and company names may remain.
+  Not sent:  attachments, recipients, other headers and full links.
+  Estimate:  {cost}."""
+
     def cost(self) -> str:
         """What this run has spent, from the tokens that the API says it charged."""
         price = PRICES.get(self.model)
@@ -138,20 +174,9 @@ class AI:
 
     # --- one question ---------------------------------------------------------
 
-    def _ask(self, content: str) -> Answer | str:
+    def _ask(self, request: dict) -> Answer | str:
         """The answer, or why there is none."""
-        request = {
-            "model": self.model,
-            "max_tokens": MAX_TOKENS,
-            "system": SYSTEM,
-            "messages": [{"role": "user", "content": content}],
-            "output_config": {
-                "effort": EFFORT,
-                "format": {"type": "json_schema", "schema": Answer.model_json_schema()},
-            },
-        }
-        # Same email, model and instructions: same name, so it is not paid twice.
-        name = hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+        name = _name(request)
         saved = self._cache.get(name)
         if saved:
             self._saved += 1
@@ -223,6 +248,28 @@ class AI:
         temporary = self._cache_file.with_suffix(".tmp")
         temporary.write_text(json.dumps(self._cache), encoding="utf-8")
         temporary.replace(self._cache_file)
+
+
+def _request(model: str, fields: dict[str, str]) -> dict:
+    return {
+        "model": model,
+        "max_tokens": MAX_TOKENS,
+        "system": SYSTEM,
+        "messages": [{"role": "user", "content": json.dumps(fields, ensure_ascii=False)}],
+        "output_config": {
+            "effort": EFFORT,
+            "format": {"type": "json_schema", "schema": Answer.model_json_schema()},
+        },
+    }
+
+
+def _name(request: dict) -> str:
+    """Same email, model and instructions: same name, so it is not paid twice."""
+    return hashlib.sha256(json.dumps(request, sort_keys=True).encode()).hexdigest()
+
+
+def _has_text(fields: dict[str, str]) -> bool:
+    return bool(fields["subject"] or fields["body"])
 
 
 def _flat(text: str) -> str:

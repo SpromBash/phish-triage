@@ -1,3 +1,4 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=hr-portal.test; dkim=pass header.d=hr-portal.test; dmarc=pass header.from=hr-portal.test
 From: "Payroll Team" <payroll@hr-portal.test>
 To: "Laura Green" <laura.green@example.com>
 Subject: Update your bank details

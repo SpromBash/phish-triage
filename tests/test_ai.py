@@ -15,9 +15,10 @@ from phish_triage.ai import AI, DEFAULT_MODEL, MAX_TEXT, SYSTEM, prepare
 from phish_triage.checks import Finding, run_checks
 from phish_triage.parser import Email, read_email
 from phish_triage.scoring import AI_MAX, MALICIOUS, RULES, judge
+from phish_triage.simulated import FOLDER
 
 KEY = "fake-key-for-tests"
-FIXTURES = Path(__file__).parent / "fixtures" / "ai"
+FIXTURES = FOLDER
 AI_RULES = [rule for rule in RULES if rule.startswith("ai_")]
 
 
@@ -329,13 +330,57 @@ def test_the_key_is_never_shown_and_the_cost_is(
     real = cli.AI
     monkeypatch.setattr(cli, "AI", lambda *args: real(
         *args, httpx2.Client(transport=httpx2.MockTransport(handle))))
-    result = CliRunner().invoke(cli.app, ["analyze", str(FIXTURES), "--ai", "--report", "out"])
+    result = CliRunner().invoke(cli.app, ["analyze", str(FIXTURES), "--ai", "--report", "out"],
+                                input="y\n")
     assert result.exit_code == 0
-    assert len(seen) == 5
+    assert len(seen) == 8
     assert {r.url.host for r in seen} == {"api.anthropic.com"}
     assert {r.headers["authorization"] for r in seen} == {f"Bearer {KEY}"}
     everything = result.output + "".join(
         p.read_text(encoding="utf-8") for p in (tmp_path / "out").iterdir())
     assert KEY not in everything
     assert "AI: other sign of deception" in everything
-    assert "AI cost of this run: $0.002000. 5 paid call(s)" in result.output
+    assert "AI cost of this run: $0.003200. 8 paid call(s)" in result.output
+
+
+def _command(monkeypatch: pytest.MonkeyPatch, folder: Path, key: str, answer: str | None):
+    """Run analyze --ai on one email and count the calls."""
+    monkeypatch.chdir(folder)
+    for name in ("ANTHROPIC_API_KEY", "PHISH_TRIAGE_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    (folder / ".env").write_text(f"ANTHROPIC_API_KEY={key}\n")
+    seen: list[httpx2.Request] = []
+    real = cli.AI
+    monkeypatch.setattr(cli, "AI", lambda *args: real(*args, httpx2.Client(
+        transport=httpx2.MockTransport(lambda r: seen.append(r) or reply()))))
+    result = CliRunner().invoke(
+        cli.app, ["analyze", str(FIXTURES / "phishing_es.eml"), "--ai"], input=answer)
+    monkeypatch.setattr(cli, "AI", real)
+    return result, len(seen)
+
+
+@pytest.mark.parametrize("answer", ["n\n", "\n", None])
+def test_nothing_is_sent_without_an_explicit_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str | None
+) -> None:
+    result, calls = _command(monkeypatch, tmp_path, KEY, answer)
+    assert (calls, result.exit_code) == (0, 1)
+    for text in ("claude-haiku-5-5", "1 (one paid call each)", "Sent:", "Not sent:", "about $0.0"):
+        assert text in result.output
+    assert "VERDICT" not in result.output
+
+
+def test_a_saved_answer_needs_no_confirmation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _command(monkeypatch, tmp_path, KEY, "y\n")[1] == 1
+    result, calls = _command(monkeypatch, tmp_path, KEY, None)
+    assert (calls, result.exit_code) == (0, 0)
+    assert "nothing is sent or paid" in result.output
+
+
+def test_a_missing_key_is_explained(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    result, calls = _command(monkeypatch, tmp_path, "", "y\n")
+    assert (calls, result.exit_code) == (0, 2)
+    for text in ("no ANTHROPIC_API_KEY in .env", ".env.example", "phish-triage demo"):
+        assert text in result.output

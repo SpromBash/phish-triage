@@ -1,3 +1,4 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=biblioteca.example; dkim=pass header.d=biblioteca.example; dmarc=pass header.from=biblioteca.example
 From: "Biblioteca de Ejemplo" <avisos@biblioteca.example>
 To: "Marta Ruiz" <marta.ruiz@example.com>
 Subject: Horario de enero

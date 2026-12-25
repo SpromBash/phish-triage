@@ -1,3 +1,4 @@
+Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=banco-ejemplo.test; dkim=fail header.d=banco-ejemplo.test; dmarc=fail header.from=banco-ejemplo.test
 From: "Soporte Banco Ejemplo" <avisos@banco-ejemplo.test>
 To: "Marta Ruiz" <marta.ruiz@example.com>
 Subject: Verificación obligatoria

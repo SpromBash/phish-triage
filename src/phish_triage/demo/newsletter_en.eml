@@ -1,0 +1,11 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=garden-club.example; dkim=pass header.d=garden-club.example; dmarc=pass header.from=garden-club.example
+From: "Garden Club" <news@garden-club.example>
+To: "Laura Green" <laura.green@example.com>
+Subject: January in the garden
+Date: Thu, 24 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<h1>January in the garden</h1>
+<p>Five plants that like the cold, and the dates of our next walks.</p>
+<p><a href="https://clicks.mail-sender.example/january">www.garden-club.example</a></p>

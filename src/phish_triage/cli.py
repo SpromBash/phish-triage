@@ -12,10 +12,10 @@ import typer
 from dotenv import dotenv_values
 
 from phish_triage.ai import AI, DEFAULT_MODEL
-from phish_triage.checks import check_authentication, run_checks
 from phish_triage.parser import find_emails, read_email
 from phish_triage.report import Result, summary, terminal, to_json, to_markdown
-from phish_triage.scoring import judge
+from phish_triage.simulated import BANNER, run_demo
+from phish_triage.triage import triage
 from phish_triage.virustotal import VirusTotal
 
 # Errors must never print variables: one of them holds the API key.
@@ -24,6 +24,16 @@ app = typer.Typer(
 )
 CACHE = Path(".cache/virustotal.json")
 AI_CACHE = Path(".cache/ai.json")
+
+
+NO_KEY = """\
+--ai needs your own Claude API key: {problem}.
+  1. Create it here. The API is paid, apart from any Claude subscription:
+     https://platform.claude.com/keys/api-keys
+  2. Copy .env.example to .env and write the key after ANTHROPIC_API_KEY=
+     Git ignores .env. Do not write the key in the command line.
+Nothing was analysed. Without --ai the rules work for free.
+To see the AI part for free, without keys or internet: phish-triage demo"""
 
 
 @app.callback()
@@ -37,31 +47,6 @@ def main() -> None:
 def setting(name: str) -> str:
     """From the environment or, if missing, from the .env file in the current folder."""
     return (os.environ.get(name) or dotenv_values(".env").get(name) or "").strip()
-
-
-def triage(
-    path: Path, trusted_server: str = "", virustotal: VirusTotal | None = None, ai: AI | None = None
-) -> Result:
-    email = read_email(path)
-    if email.error:
-        return Result(email, None)
-    findings = run_checks(email)
-    auth_findings, auth_missing = check_authentication(email, trusted_server)
-    not_checked = []
-    for name, option, service in (
-        ("VirusTotal", "--virustotal", virustotal), ("AI", "--ai", ai),
-    ):
-        if service is None:
-            not_checked.append(f"{name}: off (turn it on with {option})")
-            continue
-        found, missing, notes = service.check(email)
-        findings += found
-        not_checked += [f"{name}: {item}" for item in missing]
-        email.warnings += [f"{name}: {item}" for item in notes]
-    if auth_missing:
-        not_checked.append(f"Authentication (SPF, DKIM, DMARC): {auth_missing}")
-    not_checked += [f"Content: {item}" for item in email.unread]
-    return Result(email, judge(findings + auth_findings, not_checked))
 
 
 @app.command()
@@ -98,6 +83,14 @@ def analyze(
     if ai:
         reader = AI(setting("ANTHROPIC_API_KEY"), setting("PHISH_TRIAGE_MODEL") or DEFAULT_MODEL,
                     AI_CACHE)
+        if reader.problem:
+            typer.echo(NO_KEY.format(problem=reader.problem), err=True)
+            raise typer.Exit(2)
+        calls, plan = reader.plan([read_email(file) for file in files])
+        typer.echo(plan)
+        if calls:  # anything but an explicit yes stops here, before sending or paying
+            typer.confirm("Send this to Anthropic and pay for it?", abort=True)
+        typer.echo()
     results = []
     for file in files:
         results.append(triage(file, trusted_server, client, reader))
@@ -105,10 +98,30 @@ def analyze(
     typer.echo(summary(results))
     if reader:
         typer.echo(reader.cost())
-
     if report:
-        report.mkdir(parents=True, exist_ok=True)
-        stem = report / f"phish-triage-{datetime.now():%Y%m%d-%H%M%S}"
-        for suffix, text in ((".md", to_markdown(results)), (".json", to_json(results))):
-            stem.with_suffix(suffix).write_text(text, encoding="utf-8", newline="\n")
-            typer.echo(f"Report: {stem.with_suffix(suffix)}")
+        write_reports(results, report)
+
+
+@app.command()
+def demo(
+    report: Annotated[Path | None, typer.Option(
+        file_okay=False, help="Folder where a Markdown and a JSON report are written.",
+    )] = None,
+) -> None:
+    """Free demo with fictional emails and SIMULATED AI. No keys, no internet."""
+    typer.echo(f"{BANNER}\n")
+    results = []
+    for shows, result in run_demo():
+        results.append(result)
+        typer.echo(f"{terminal(result)}\n  Shows:    {shows}\n")
+    typer.echo(f"{summary(results)}\n{BANNER}")
+    if report:
+        write_reports(results, report)
+
+
+def write_reports(results: list[Result], report: Path) -> None:
+    report.mkdir(parents=True, exist_ok=True)
+    stem = report / f"phish-triage-{datetime.now():%Y%m%d-%H%M%S}"
+    for suffix, text in ((".md", to_markdown(results)), (".json", to_json(results))):
+        stem.with_suffix(suffix).write_text(text, encoding="utf-8", newline="\n")
+        typer.echo(f"Report: {stem.with_suffix(suffix)}")

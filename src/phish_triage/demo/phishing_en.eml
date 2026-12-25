@@ -1,0 +1,21 @@
+Authentication-Results: mx.example.com; spf=fail smtp.mailfrom=parcel-desk.test; dkim=fail header.d=parcel-desk.test; dmarc=fail header.from=parcel-desk.test
+From: "Example Parcels" <notice@parcel-desk.test>
+To: "Laura Green" <laura.green@example.com>
+Subject: Your parcel is on hold
+Date: Thu, 24 Dec 2026 10:00:00 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1"
+
+--b1
+Content-Type: text/html; charset=utf-8
+
+<p>Your parcel is on hold. Pay the customs fee within 12 hours or it will be destroyed.</p>
+<p><a href="http://parcel-desk.test/pay">https://www.parcels.example/track</a></p>
+
+--b1
+Content-Type: application/octet-stream; name="label.pdf.exe"
+Content-Disposition: attachment; filename="label.pdf.exe"
+Content-Transfer-Encoding: base64
+
+VGhpcyBpcyBwbGFpbiB0ZXh0LCBub3QgYSBwcm9ncmFtLg==
+--b1--

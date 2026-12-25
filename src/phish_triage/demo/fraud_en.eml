@@ -1,3 +1,4 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=mail-office.test; dkim=pass header.d=mail-office.test; dmarc=pass header.from=mail-office.test
 From: "Daniel Price, CEO" <d.price@mail-office.test>
 To: "Laura Green" <laura.green@example.com>
 Subject: Quick favour before noon

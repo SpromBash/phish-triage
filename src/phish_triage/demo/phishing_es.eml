@@ -1,3 +1,4 @@
+Authentication-Results: mx.example.com; spf=pass smtp.mailfrom=banco-ejemplo.test; dkim=pass header.d=banco-ejemplo.test; dmarc=pass header.from=banco-ejemplo.test
 From: "Soporte Banco Ejemplo" <avisos@banco-ejemplo.test>
 To: "Marta Ruiz" <marta.ruiz@example.com>
 Subject: Su cuenta ha sido bloqueada
